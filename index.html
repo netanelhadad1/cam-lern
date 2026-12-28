@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Studio Camera Pro</title>
+<style>
+:root{--bg:#080b10;--panel:#111824;--amber:#f59e0b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#f8fafc;font-family:Arial,sans-serif}
+main{height:100dvh;display:flex;flex-direction:column}
+#cameraViewport{flex:1.35;min-height:0;position:relative;background:#000;overflow:hidden;border-bottom:1px solid #ffffff25;touch-action:none}
+#opticalStage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform-origin:center;overflow:hidden}
+#cameraVideo{width:100%;height:100%;object-fit:cover}
+#simulatedFeed{width:100%;height:100%;background:radial-gradient(circle at 25% 30%,#fbbf2460,transparent 35%),radial-gradient(circle at 75% 70%,#38bdf860,transparent 40%),linear-gradient(135deg,#162032,#0d131f 55%,#1d2638)}
+.bottomBar{position:absolute;z-index:6;left:0;right:0;bottom:0;display:flex;align-items:end;justify-content:space-between;gap:8px;padding:10px;background:linear-gradient(transparent,#000d)}
+button,select{font:inherit;color:#fff;background:#111a;border:1px solid #ffffff35;border-radius:12px;padding:9px 12px}
+button:active{transform:scale(.97)}
+#gridOverlay{position:absolute;inset:0;pointer-events:none;z-index:2;background:linear-gradient(90deg,transparent 33.1%,#fff7 33.3%,transparent 33.5%,transparent 66.4%,#fff7 66.6%,transparent 66.8%),linear-gradient(0deg,transparent 33.1%,#fff7 33.3%,transparent 33.5%,transparent 66.4%,#fff7 66.6%,transparent 66.8%)}
+.hidden{display:none!important}
+
+/* היסטוגרמה שקופה בצד ימין למעלה */
+#histogramOverlay{position:absolute;z-index:8;top:12px;right:12px;width:166px;border:1px solid #ffffff38;border-radius:12px;background:#080d1852;backdrop-filter:blur(6px);padding:6px 7px;cursor:pointer;user-select:none}
+.histMiniTop{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px;font-size:10px;color:#e2e8f0}
+.histChannelMini{background:#0b122088;color:#fbbf24;border:1px solid #ffffff26;border-radius:6px;padding:1px 4px;font-size:9px;font-weight:bold}
+.histMiniStats{display:flex;justify-content:space-between;font-size:9px;color:#cbd5e1;margin-top:3px;opacity:.9}
+#histogramCanvas{width:100%;height:74px;display:block;border-radius:6px;background:#00000038}
+
+/* AE/AF Lock עם ארבע פינות צהובות, מנעול במרכז, וסקאלת שמש ברורה להעלאה והורדת אור */
+#aeafBanner{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:7;background:#00000088;color:#facc15;border:1px solid #facc1577;border-radius:999px;padding:4px 12px;font-size:11px;font-weight:bold;letter-spacing:.3px;pointer-events:none;white-space:nowrap}
+#aeafReticle{position:absolute;z-index:7;width:118px;height:112px;transform:translate(-50%,-50%);pointer-events:none;display:flex;align-items:center;justify-content:center}
+.aeafCornerBox{position:relative;width:66px;height:66px;display:flex;align-items:center;justify-content:center}
+.aeafCornerBox::before,.aeafCornerBox::after{content:"";position:absolute;border-color:#facc15;border-style:solid;pointer-events:none;filter:drop-shadow(0 0 4px #000)}
+.aeafCornerBox::before{border-width:2.5px 0 0 2.5px;width:14px;height:14px;top:0;left:0}
+.aeafCornerBox::after{border-width:0 2.5px 2.5px 0;width:14px;height:14px;bottom:0;right:0}
+.aeafCornerTR,.aeafCornerBL{position:absolute;width:14px;height:14px;border-color:#facc15;border-style:solid;pointer-events:none;filter:drop-shadow(0 0 4px #000)}
+.aeafCornerTR{top:0;right:0;border-width:2.5px 2.5px 0 0}
+.aeafCornerBL{bottom:0;left:0;border-width:0 0 2.5px 2.5px}
+.aeafLockBadge{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;background:#facc15;color:#111;box-shadow:0 2px 10px #000c}
+.aeafLockBadge svg{width:14px;height:14px;display:block}
+
+.aeafSunTrack{position:absolute;right:-32px;top:50%;transform:translateY(-50%);height:96px;width:26px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;pointer-events:none}
+.aeafEvTag{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:#facc15;background:#00000088;padding:1px 5px;border-radius:6px;text-shadow:0 1px 3px #000;white-space:nowrap}
+.aeafArrow{font-size:8px;line-height:1;color:#facc15aa;text-shadow:0 1px 3px #000}
+.aeafBarLine{width:4px;flex:1;margin:2px 0;background:#ffffff36;border-radius:999px;position:relative;overflow:visible}
+.aeafBarFill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,#f59e0b,#fde047);border-radius:999px;transition:height .04s}
+.aeafSunKnob{position:absolute;left:50%;transform:translate(-50%,50%);width:22px;height:22px;border-radius:50%;background:#090e18e6;border:1.5px solid #facc15;color:#facc15;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px #000d;transition:bottom .04s}
+.aeafSunKnob svg{width:14px;height:14px;display:block}
+
+#controls{flex:0 0 auto;background:linear-gradient(#111824,#0a0e15);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+
+/* סרגל פונקציות וגלגלת בסגנון מצלמה מקצועית */
+.proDock{background:#ffffff08;border:1px solid #ffffff1c;border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:8px}
+.fnBar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.fnBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;border-radius:12px;background:#0b1019;border:1px solid #ffffff20;cursor:pointer;transition:border-color .15s,background .15s}
+.fnBtn small{font-size:10px;color:#94a3b8;font-weight:bold}
+.fnBtn span{font-size:13px;font-weight:800;color:#f8fafc}
+.fnBtn.active{background:#f59e0b1f;border-color:#f59e0b}
+.fnBtn.active small{color:#fbbf24}
+.fnBtn.active span{color:#fbbf24}
+
+.dialBox{background:#06090f;border:1px solid #ffffff22;border-radius:14px;padding:7px 10px 6px;position:relative;user-select:none;touch-action:none}
+.dialHeader{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:4px}
+.dialCurrent{color:#fbbf24;font-weight:800;font-size:14px}
+.dialTrackWrap{position:relative;height:48px;overflow:hidden;border-radius:10px;background:linear-gradient(90deg,#06090f,#0e1522 20%,#0e1522 80%,#06090f);cursor:grab}
+.dialTrackWrap:active{cursor:grabbing}
+.dialCanvas{width:100%;height:100%;display:block}
+.dialCenterLine{position:absolute;top:2px;bottom:2px;left:50%;width:2px;transform:translateX(-50%);background:#fbbf24;box-shadow:0 0 8px #f59e0b;pointer-events:none;z-index:2}
+.dialScaleLabels{display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:4px}
+
+/* כפתורי הכלים התחתונים */
+.bottomToolsBar{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.toolCardBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;border-radius:12px;background:#0b1019;border:1px solid #ffffff20;cursor:pointer;transition:border-color .15s,background .15s;min-height:54px}
+.toolCardBtn svg{width:20px;height:20px;color:#f8fafc;flex-shrink:0}
+.toolCardBtn small{font-size:10px;color:#cbd5e1;font-weight:bold;line-height:1.1;white-space:nowrap}
+.toolCardBtn.active{background:#f59e0b1f;border-color:#f59e0b}
+.toolCardBtn.active svg,.toolCardBtn.active small{color:#fbbf24}
+
+.sr-only-range{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+#shutterBtn{width:58px;height:58px;border:3px solid white;border-radius:50%;padding:5px;background:#ffffff30}
+#shutterBtn span{display:block;width:100%;height:100%;border-radius:50%;background:white}
+#zoomRange{width:130px}
+#lastPhoto{width:42px;height:42px;object-fit:cover;border-radius:8px}
+body.camera-fullscreen,body.camera-fullscreen main{width:100%;height:100%;height:100dvh;overflow:hidden}
+body.camera-fullscreen main{display:block}
+body.camera-fullscreen #cameraViewport{position:fixed;inset:0;width:100%;height:100%;height:100dvh;border:0;z-index:9999}
+body.camera-fullscreen #controls{display:none}
+body.camera-fullscreen .bottomBar{justify-content:center;align-items:center;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+body.camera-fullscreen .bottomBar>*:not(#shutterBtn){display:none}
+body.camera-fullscreen #shutterBtn{width:76px;height:76px;background:#ffffff35;box-shadow:0 3px 20px #0009}
+@media(min-width:800px){main{flex-direction:row}#cameraViewport{flex:none;height:100%;width:60%;border:0;border-left:1px solid #ffffff20}#controls{flex:none;height:100%;width:40%;justify-content:center}#histogramOverlay{width:186px}}
+</style>
+</head>
+<body>
+<main>
+<section id="cameraViewport" aria-label="חלון מצלמה">
+  <div id="opticalStage">
+    <video id="cameraVideo" autoplay playsinline muted class="hidden"></video>
+    <div id="simulatedFeed"></div>
+  </div>
+  <div id="gridOverlay" class="hidden"></div>
+
+  <div id="aeafBanner" class="hidden">נעילת AE/AF</div>
+  <div id="aeafReticle" class="hidden" aria-hidden="true">
+    <div class="aeafCornerBox">
+      <span class="aeafCornerTR"></span>
+      <span class="aeafCornerBL"></span>
+      <div class="aeafLockBadge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2"/>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        </svg>
+      </div>
+    </div>
+    <div class="aeafSunTrack">
+      <div class="aeafEvTag" id="aeafEvValue">0.0</div>
+      <span class="aeafArrow">▲</span>
+      <div class="aeafBarLine">
+        <div class="aeafBarFill" id="aeafBrightnessFill" style="height:50%"></div>
+        <div class="aeafSunKnob" id="aeafSunKnob" style="bottom:50%">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </div>
+      </div>
+      <span class="aeafArrow">▼</span>
+    </div>
+  </div>
+
+  <div id="histogramOverlay" class="hidden" title="לחץ להחלפת ערוץ · לחיצה כפולה לסגירה">
+    <div class="histMiniTop">
+      <select id="histogramChannel" class="histChannelMini" aria-label="ערוץ היסטוגרמה">
+        <option value="rgb">RGB</option>
+        <option value="luma">LUMA</option>
+        <option value="red">R</option>
+        <option value="green">G</option>
+        <option value="blue">B</option>
+      </select>
+      <span style="color:#4ade80;font-weight:bold">LIVE</span>
+    </div>
+    <canvas id="histogramCanvas"></canvas>
+    <div class="histMiniStats">
+      <span id="blackValue" style="color:#7dd3fc">BLK --%</span>
+      <span id="whiteValue" style="color:#fb7185">WHT --%</span>
+    </div>
+    <span id="exposureAnalysis" class="hidden"></span>
+  </div>
+
+  <div class="bottomBar">
+    <button id="lastPhotoBtn" title="הורד תמונה אחרונה"><img id="lastPhoto" class="hidden" alt="תמונה אחרונה"><span id="photoPlaceholder">▧</span></button>
+    <div style="display:flex;align-items:center;gap:8px;background:#080d18b8;border:1px solid #ffffff25;border-radius:14px;padding:8px 12px">
+      <label for="zoomRange" style="font-size:11px;color:#cbd5e1">זום</label>
+      <input id="zoomRange" type="range" min="1" max="5" step=".1" value="1">
+      <strong id="zoomReadout" style="color:#fbbf24">1.0x</strong>
+    </div>
+    <button id="shutterBtn" aria-label="צלם תמונה"><span></span></button>
+  </div>
+</section>
+
+<section id="controls">
+  <div class="proDock">
+    <div class="fnBar" role="tablist" aria-label="בחירת פונקציית מצלמה">
+      <button type="button" class="fnBtn active" data-fn="iso" id="fnIsoBtn">
+        <small>ISO</small>
+        <span id="isoValue">400</span>
+      </button>
+      <button type="button" class="fnBtn" data-fn="wb" id="fnWbBtn">
+        <small>WB</small>
+        <span id="wbValue">5500K</span>
+      </button>
+      <button type="button" class="fnBtn" data-fn="focus" id="fnFocusBtn">
+        <small>פוקוס</small>
+        <span id="focusValue">50%</span>
+      </button>
+      <button type="button" class="fnBtn" data-fn="ev" id="fnEvBtn">
+        <small>EV</small>
+        <span id="evValue">0.0</span>
+      </button>
+    </div>
+
+    <div class="dialBox" id="dialBox">
+      <div class="dialHeader">
+        <span id="dialTitle">ISO – רגישות חיישן</span>
+        <span class="dialCurrent" id="dialCurrentValue">400</span>
+      </div>
+      <div class="dialTrackWrap" id="dialTrackWrap">
+        <div class="dialCenterLine"></div>
+        <canvas id="dialCanvas" class="dialCanvas"></canvas>
+      </div>
+      <div class="dialScaleLabels" id="dialScaleLabels">
+        <span>100</span><span>800</span><span>1600</span><span>3200</span><span>6400</span>
+      </div>
+    </div>
+
+    <input id="iso" class="sr-only-range" type="range" min="100" max="6400" step="100" value="400">
+    <input id="wb" class="sr-only-range" type="range" min="2800" max="7500" step="100" value="5500">
+    <input id="focus" class="sr-only-range" type="range" min="0" max="100" value="50">
+    <input id="ev" class="sr-only-range" type="range" min="-3" max="3" step=".1" value="0">
+  </div>
+
+  <div class="bottomToolsBar" role="group" aria-label="כלי מצלמה ופעולות">
+    <button type="button" class="toolCardBtn" id="gridBtn" title="רשת צילום">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+      </svg>
+      <small>גריד</small>
+    </button>
+
+    <button type="button" class="toolCardBtn" id="histogramBtn" title="היסטוגרמה">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 20c2-1 4-8 6.5-11 2-2.4 3.5 3 5.5 1 2-2 3.5-6 6-7v17H3z" fill="currentColor" fill-opacity="0.35"/>
+      </svg>
+      <small>היסטוגרמה</small>
+    </button>
+
+    <button type="button" class="toolCardBtn" id="switchBtn" title="החלף מצלמה">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/>
+        <path d="M8.5 13.5a3.5 3.5 0 0 1 6-2.5M15.5 13.5a3.5 3.5 0 0 1-6 2.5"/>
+      </svg>
+      <small>החלף מצלמה</small>
+    </button>
+
+    <button type="button" class="toolCardBtn" id="fullscreenBtn" aria-label="מסך מלא" title="מסך מלא">
+      <svg id="fullscreenIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/>
+      </svg>
+      <small id="fullscreenLabel">מסך מלא</small>
+    </button>
+
+    <button type="button" class="toolCardBtn" id="resetBtn" title="איפוס הגדרות">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+      <small>איפוס</small>
+    </button>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const video = $('cameraVideo'), viewport = $('cameraViewport'), stage = $('opticalStage');
+const histogram = $('histogramOverlay'), canvas = $('histogramCanvas');
+const ctx = canvas.getContext('2d');
+const dialCanvas = $('dialCanvas'), dialCtx = dialCanvas.getContext('2d'), dialWrap = $('dialTrackWrap');
+const sample = document.createElement('canvas');
+sample.width = 160; sample.height = 90;
+const sampleCtx = sample.getContext('2d', {willReadFrequently:true});
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // מקסימום 5 מגה-בייט לתמונה
+
+const fnConfig = {
+  iso:   { key:'iso',   label:'ISO – רגישות חיישן', min:100,  max:6400, step:100,  labels:['100','800','1600','3200','6400'], fmt:v=>String(Math.round(v)) },
+  wb:    { key:'wb',    label:'WB – איזון לבן',      min:2800, max:7500, step:100,  labels:['2800K חם','4200K','5500K','7500K קר'], fmt:v=>Math.round(v)+'K' },
+  focus: { key:'focus', label:'פוקוס (Focus)',       min:0,    max:100,  step:1,    labels:['מאקרו','חדות מיטבית','אינסוף'], fmt:v=>Math.round(v)+'%' },
+  ev:    { key:'ev',    label:'פיצוי חשיפה EV',     min:-3,   max:3,    step:0.1,  labels:['-3 כהה','0','+3 בהיר'], fmt:v=>(v>0?'+':'')+Number(v).toFixed(1) }
+};
+
+const state = {
+  iso:400, wb:5500, focus:50, ev:0, zoom:1,
+  facing:'environment', grid:false, activeFn:'iso',
+  aeafLocked:false, lockFocus:50, lockEv:0
+};
+let stream = null, histogramFrame = 0, lastPhotoUrl = null, activeResolutionLabel = '';
+
+function status(message){
+  viewport.dataset.status = message;
+}
+function setDefaults(){
+  state.iso=400;state.wb=5500;state.focus=50;state.ev=0;state.zoom=1;
+  state.aeafLocked=false;state.lockFocus=50;state.lockEv=0;
+  $('aeafReticle').classList.add('hidden');
+  $('aeafBanner').classList.add('hidden');
+  $('iso').value=400;$('wb').value=5500;$('focus').value=50;$('ev').value=0;$('zoomRange').value=1;
+  update();
+}
+function syncActiveFunctionUI(){
+  const cfg = fnConfig[state.activeFn] || fnConfig.iso;
+  const val = state[cfg.key];
+  const formatted = cfg.fmt(val);
+  document.querySelectorAll('.fnBtn').forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.fn === state.activeFn);
+  });
+  $('dialTitle').textContent = cfg.label;
+  $('dialCurrentValue').textContent = formatted;
+  $('dialScaleLabels').innerHTML = cfg.labels.map(l=>`<span>${l}</span>`).join('');
+  drawDial();
+}
+function drawDial(){
+  const rect = dialWrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  if(!rect.width || !rect.height) return;
+  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  if(dialCanvas.width !== w || dialCanvas.height !== h){ dialCanvas.width = w; dialCanvas.height = h; }
+  dialCtx.clearRect(0, 0, w, h);
+
+  const cfg = fnConfig[state.activeFn] || fnConfig.iso;
+  const val = state[cfg.key];
+  const pxPerStep = 14 * dpr;
+  const centerX = w / 2;
+  const totalSteps = Math.round((cfg.max - cfg.min) / cfg.step);
+  const currentStepFloat = (val - cfg.min) / cfg.step;
+
+  for(let s = 0; s <= totalSteps; s++){
+    const dx = (s - currentStepFloat) * pxPerStep;
+    const x = centerX - dx;
+    if(x < -20 * dpr || x > w + 20 * dpr) continue;
+
+    const isMajor = (s % 5 === 0);
+    const tickH = isMajor ? h * 0.56 : h * 0.30;
+    const topY = (h - tickH) / 2;
+
+    dialCtx.strokeStyle = isMajor ? 'rgba(248,250,252,0.85)' : 'rgba(148,163,184,0.45)';
+    dialCtx.lineWidth = (isMajor ? 2 : 1.2) * dpr;
+    dialCtx.beginPath();
+    dialCtx.moveTo(x, topY);
+    dialCtx.lineTo(x, topY + tickH);
+    dialCtx.stroke();
+
+    if(isMajor){
+      const tickVal = cfg.min + s * cfg.step;
+      const labelTxt = cfg.key === 'ev'
+        ? (tickVal > 0 ? '+' : '') + Number(tickVal).toFixed(1)
+        : String(Math.round(tickVal));
+      dialCtx.fillStyle = 'rgba(203,213,225,0.75)';
+      dialCtx.font = `${10 * dpr}px Arial`;
+      dialCtx.textAlign = 'center';
+      dialCtx.fillText(labelTxt, x, h - 4 * dpr);
+    }
+  }
+}
+
+function setFunctionValue(fnKey, rawVal){
+  const cfg = fnConfig[fnKey];
+  if(!cfg) return;
+  const clamped = Math.max(cfg.min, Math.min(cfg.max, rawVal));
+  const stepped = Math.round(clamped / cfg.step) * cfg.step;
+  const rounded = cfg.step < 1 ? Number(stepped.toFixed(1)) : Math.round(stepped);
+  state[cfg.key] = rounded;
+  if(fnKey === 'focus') state.lockFocus = rounded;
+  if(fnKey === 'ev') state.lockEv = rounded;
+  $(cfg.key).value = rounded;
+  update();
+}
+
+function syncAeAfSunUI(){
+  const pct = Math.max(0, Math.min(100, ((state.ev + 3) / 6) * 100));
+  $('aeafBrightnessFill').style.height = pct + '%';
+  $('aeafSunKnob').style.bottom = pct + '%';
+  $('aeafEvValue').textContent = (state.ev > 0 ? '+' : '') + Number(state.ev).toFixed(1);
+}
+
+let draggingDial = false, dragStartX = 0, dragStartVal = 0;
+dialWrap.addEventListener('pointerdown', e=>{
+  draggingDial = true;
+  dragStartX = e.clientX;
+  const cfg = fnConfig[state.activeFn];
+  dragStartVal = state[cfg.key];
+  dialWrap.setPointerCapture(e.pointerId);
+});
+dialWrap.addEventListener('pointermove', e=>{
+  if(!draggingDial) return;
+  const cfg = fnConfig[state.activeFn];
+  const deltaPx = e.clientX - dragStartX;
+  const stepsDelta = (deltaPx / 14);
+  setFunctionValue(state.activeFn, dragStartVal + stepsDelta * cfg.step);
+});
+const stopDialDrag = e=>{
+  if(!draggingDial) return;
+  draggingDial = false;
+  try{ dialWrap.releasePointerCapture(e.pointerId); }catch(_){}
+};
+dialWrap.addEventListener('pointerup', stopDialDrag);
+dialWrap.addEventListener('pointercancel', stopDialDrag);
+dialWrap.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const cfg = fnConfig[state.activeFn];
+  const dir = (e.deltaY > 0 || e.deltaX > 0) ? 1 : -1;
+  setFunctionValue(state.activeFn, state[cfg.key] + dir * cfg.step);
+}, {passive:false});
+
+document.querySelectorAll('.fnBtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    state.activeFn = btn.dataset.fn;
+    syncActiveFunctionUI();
+  });
+});
+
+// לחיצה על המסך לנעילת AE/AF וגרירה למעלה/למטה לשינוי בהירות/חשיפה
+let aeafDragging = false, aeafStartY = 0, aeafStartEv = 0;
+viewport.addEventListener('pointerdown', e=>{
+  if(e.target.closest('button, select, input, #histogramOverlay, .bottomBar')) return;
+  const rect = viewport.getBoundingClientRect();
+  const x = Math.max(64, Math.min(rect.width - 78, e.clientX - rect.left));
+  const y = Math.max(64, Math.min(rect.height - 64, e.clientY - rect.top));
+
+  state.aeafLocked = true;
+  state.lockFocus = state.focus;
+  state.lockEv = state.ev;
+  aeafDragging = true;
+  aeafStartY = e.clientY;
+  aeafStartEv = state.ev;
+
+  const reticle = $('aeafReticle');
+  reticle.style.left = x + 'px';
+  reticle.style.top = y + 'px';
+  reticle.classList.remove('hidden');
+  $('aeafBanner').classList.remove('hidden');
+  syncAeAfSunUI();
+  viewport.setPointerCapture(e.pointerId);
+});
+
+viewport.addEventListener('pointermove', e=>{
+  if(!aeafDragging) return;
+  const deltaY = aeafStartY - e.clientY; // למעלה מגביר אור, למטה מנמיך אור
+  const evDelta = (deltaY / 24) * 0.1;
+  setFunctionValue('ev', aeafStartEv + evDelta);
+  syncAeAfSunUI();
+});
+
+const stopAeAfDrag = e=>{
+  if(!aeafDragging) return;
+  aeafDragging = false;
+  try{ viewport.releasePointerCapture(e.pointerId); }catch(_){}
+};
+viewport.addEventListener('pointerup', stopAeAfDrag);
+viewport.addEventListener('pointercancel', stopAeAfDrag);
+
+function update(){
+  const effectiveFocus = state.aeafLocked ? state.lockFocus : state.focus;
+  const effectiveEv = state.aeafLocked ? state.lockEv : state.ev;
+  const isoShift=Math.log2(state.iso/400)*.35;
+  const brightness=Math.max(.25,Math.min(2.2,1+(effectiveEv+isoShift)*.22));
+  const wbDiff=(state.wb-5500)/2000;
+  const hue=wbDiff<0?wbDiff*18:wbDiff*-14;
+  const saturation=Math.max(.75,Math.min(1.55,1+Math.abs(wbDiff)*.22));
+  const blur=Math.abs(effectiveFocus-50)/50*3.8;
+  const filter=`brightness(${brightness}) contrast(${1+Math.max(0,(state.iso-400)/16000)}) saturate(${saturation}) hue-rotate(${hue}deg) blur(${blur}px)`;
+  video.style.filter=filter;
+  $('simulatedFeed').style.filter=filter;
+  stage.style.transform=`scale(${state.zoom})`;
+  $('isoValue').textContent=state.iso;
+  $('wbValue').textContent=state.wb+'K';
+  $('focusValue').textContent=state.focus+'%';
+  $('evValue').textContent=(state.ev>0?'+':'')+state.ev.toFixed(1);
+  $('zoomReadout').textContent=state.zoom.toFixed(1)+'x';
+  $('gridOverlay').classList.toggle('hidden',!state.grid);
+  $('gridBtn').classList.toggle('active',state.grid);
+  syncActiveFunctionUI();
+  syncAeAfSunUI();
+}
+
+async function startCamera(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  if(!navigator.mediaDevices?.getUserMedia){video.classList.add('hidden');$('simulatedFeed').classList.remove('hidden');status('הדפדפן אינו תומך בגישה למצלמה');return}
+  try{
+    const constraints = {
+      video:{
+        facingMode:{ideal:state.facing},
+        width:{ideal:7680},
+        height:{ideal:4320}
+      },
+      audio:false
+    };
+    stream=await navigator.mediaDevices.getUserMedia(constraints);
+    const track = stream.getVideoTracks()[0];
+    if(track && track.getCapabilities){
+      const caps = track.getCapabilities();
+      const maxW = caps.width?.max;
+      const maxH = caps.height?.max;
+      if(maxW && maxH){
+        try{ await track.applyConstraints({width:{ideal:maxW}, height:{ideal:maxH}}); }catch(_){}
+      }
+    }
+    video.srcObject=stream;
+    await video.play();
+    video.classList.remove('hidden');$('simulatedFeed').classList.add('hidden');
+    update();
+    const settings = track?.getSettings ? track.getSettings() : {};
+    const resW = settings.width || video.videoWidth || 0;
+    const resH = settings.height || video.videoHeight || 0;
+    activeResolutionLabel = (resW && resH) ? `${resW}×${resH}` : '';
+    status(activeResolutionLabel
+      ? `המצלמה פעילה ברזולוציה מרבית (${activeResolutionLabel}) — ניתוח תמונה בזמן אמת`
+      : 'המצלמה פעילה — ניתוח תמונה בזמן אמת');
+  }catch(e){
+    video.classList.add('hidden');$('simulatedFeed').classList.remove('hidden');
+    status('לא ניתן להפעיל מצלמה. בדוק הרשאה וחיבור HTTPS');
+  }
+}
+function openHistogram(){
+  histogram.classList.remove('hidden');
+  $('histogramBtn').classList.add('active');
+  if(!histogramFrame) drawLoop();
+}
+function closeHistogram(){
+  histogram.classList.add('hidden');
+  $('histogramBtn').classList.remove('active');
+  if(histogramFrame)cancelAnimationFrame(histogramFrame);
+  histogramFrame=0;
+}
+function drawLoop(){
+  if(histogram.classList.contains('hidden')){histogramFrame=0;return}
+  drawHistogramFrame();
+  histogramFrame=requestAnimationFrame(drawLoop);
+}
+function drawHistogramFrame(){
+  const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  if(!rect.width||!rect.height)return;
+  const w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  ctx.clearRect(0,0,w,h);
+  if(video.classList.contains('hidden')||video.readyState<2||!video.videoWidth){
+    ctx.fillStyle='#e2e8f0';ctx.font=`${10*dpr}px Arial`;ctx.textAlign='center';
+    ctx.fillText('אין נתוני וידאו',w/2,h/2);
+    $('blackValue').textContent='BLK --%';$('whiteValue').textContent='WHT --%';
+    $('exposureAnalysis').textContent='ממתין למצלמה פעילה';return;
+  }
+  try{
+    sampleCtx.save();
+    sampleCtx.filter=video.style.filter||'none';
+    sampleCtx.drawImage(video,0,0,160,90);
+    sampleCtx.restore();
+    const pixels=sampleCtx.getImageData(0,0,160,90).data;
+    const r=new Array(256).fill(0),g=new Array(256).fill(0),b=new Array(256).fill(0),l=new Array(256).fill(0);
+    let blacks=0,whites=0,total=pixels.length/4;
+    for(let i=0;i<pixels.length;i+=4){
+      const R=pixels[i],G=pixels[i+1],B=pixels[i+2];
+      const Y=Math.max(0,Math.min(255,Math.round(.2126*R+.7152*G+.0722*B)));
+      r[R]++;g[G]++;b[B]++;l[Y]++;
+      if(Y<=5)blacks++;
+      if(Y>=250)whites++;
+    }
+    const bp=blacks/total*100,wp=whites/total*100;
+    $('blackValue').textContent='BLK '+bp.toFixed(1)+'%';
+    $('whiteValue').textContent='WHT '+wp.toFixed(1)+'%';
+    const mode=$('histogramChannel').value;
+    const series=mode==='rgb'?[{data:r,color:'#f87171'},{data:g,color:'#4ade80'},{data:b,color:'#60a5fa'}]:
+      mode==='red'?[{data:r,color:'#ef4444'}]:
+      mode==='green'?[{data:g,color:'#22c55e'}]:
+      mode==='blue'?[{data:b,color:'#3b82f6'}]:[{data:l,color:'#e2e8f0'}];
+    let max=1;series.forEach(s=>s.data.forEach(v=>{if(v>max)max=v}));
+    ctx.lineWidth=dpr;ctx.strokeStyle='rgba(255,255,255,.14)';
+    for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(w*i/4,0);ctx.lineTo(w*i/4,h);ctx.stroke();ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}
+    ctx.fillStyle='rgba(59,130,246,.14)';ctx.fillRect(0,0,w*6/256,h);
+    ctx.fillStyle='rgba(239,68,68,.14)';ctx.fillRect(w*250/256,0,w*6/256,h);
+    series.forEach(s=>{
+      ctx.beginPath();ctx.moveTo(0,h);
+      for(let i=0;i<256;i++)ctx.lineTo(i/255*w,h-(s.data[i]/max)*h*.92);
+      ctx.lineTo(w,h);ctx.closePath();ctx.fillStyle=s.color+'55';ctx.fill();
+      ctx.beginPath();
+      for(let i=0;i<256;i++){const x=i/255*w,y=h-(s.data[i]/max)*h*.92;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+      ctx.strokeStyle=s.color;ctx.lineWidth=1.5*dpr;ctx.stroke();
+    });
+    const analysis=$('exposureAnalysis');
+    if(bp>10){analysis.textContent='חשיפת חסר – הרבה אזורים שחורים'}
+    else if(wp>10){analysis.textContent='חשיפת יתר – אזורים לבנים שרופים'}
+    else if(bp>3||wp>3){analysis.textContent='שים לב – קיימים אזורים בקצוות'}
+    else{analysis.textContent='אין חריגה משמעותית בקצוות החשיפה'}
+  }catch(e){$('exposureAnalysis').textContent='לא ניתן לנתח את פריים המצלמה'}
+}
+let nativeFullscreenRequested=false;
+function setFullscreenIcon(isFullscreen){
+  const btn=$('fullscreenBtn');
+  const label=$('fullscreenLabel');
+  const svg=$('fullscreenIconSvg');
+  btn.setAttribute('aria-label',isFullscreen?'יציאה ממסך מלא':'מסך מלא');
+  btn.title=isFullscreen?'יציאה ממסך מלא':'מסך מלא';
+  btn.classList.toggle('active',isFullscreen);
+  if(label)label.textContent=isFullscreen?'יציאה':'מסך מלא';
+  if(svg){
+    svg.innerHTML=isFullscreen
+      ? '<path d="M8 3v5H3M16 3v5h5M3 16h5v5M21 16h-5v5"/>'
+      : '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/>';
+  }
+}
+async function enterCameraFullscreen(){
+  document.body.classList.add('camera-fullscreen');
+  setFullscreenIcon(true);
+  if(viewport.requestFullscreen){
+    try{await viewport.requestFullscreen();nativeFullscreenRequested=true;}
+    catch(e){nativeFullscreenRequested=false;}
+  }
+}
+async function exitCameraFullscreen(){
+  document.body.classList.remove('camera-fullscreen');
+  setFullscreenIcon(false);
+  if(document.fullscreenElement){try{await document.exitFullscreen();}catch(e){}}
+  nativeFullscreenRequested=false;
+}
+$('fullscreenBtn').addEventListener('click',()=>{
+  if(document.body.classList.contains('camera-fullscreen'))exitCameraFullscreen();
+  else enterCameraFullscreen();
+});
+document.addEventListener('fullscreenchange',()=>{
+  if(nativeFullscreenRequested && !document.fullscreenElement){
+    document.body.classList.remove('camera-fullscreen');
+    setFullscreenIcon(false);
+    nativeFullscreenRequested=false;
+  }
+});
+$('histogramBtn').addEventListener('click',()=>{
+  if(!histogram.classList.contains('hidden'))closeHistogram();
+  else openHistogram();
+});
+histogram.addEventListener('dblclick',closeHistogram);
+$('histogramChannel').addEventListener('click',e=>e.stopPropagation());
+$('histogramChannel').addEventListener('change',drawHistogramFrame);
+$('gridBtn').addEventListener('click',()=>{state.grid=!state.grid;update()});
+$('switchBtn').addEventListener('click',async()=>{state.facing=state.facing==='environment'?'user':'environment';await startCamera()});
+$('iso').addEventListener('input',e=>{state.iso=+e.target.value;update()});
+$('wb').addEventListener('input',e=>{state.wb=+e.target.value;update()});
+$('focus').addEventListener('input',e=>{state.focus=+e.target.value;update()});
+$('ev').addEventListener('input',e=>{state.ev=+e.target.value;update()});
+$('zoomRange').addEventListener('input',e=>{state.zoom=+e.target.value;update()});
+$('resetBtn').addEventListener('click',()=>{setDefaults();status('ההגדרות אופסו')});
+
+function drawMetadataFooter(canvasContext, canvasWidth, footerTop, footerHeight, captured){
+  const x=canvasContext, w=canvasWidth, h=footerHeight;
+  x.save();
+  x.fillStyle='#080d18';
+  x.fillRect(0,footerTop,w,h);
+  x.strokeStyle='#f59e0b';
+  x.lineWidth=Math.max(2,w*.0015);
+  x.beginPath();x.moveTo(0,footerTop);x.lineTo(w,footerTop);x.stroke();
+
+  const scale=Math.max(1,w/1280);
+  const pad=34*scale;
+  const right=w-pad, left=w/2+12*scale;
+  const lineGap=34*scale;
+  const startY=footerTop+48*scale;
+  x.direction='rtl';
+  x.textBaseline='middle';
+  x.textAlign='right';
+  x.fillStyle='#fbbf24';
+  x.font=`bold ${25*scale}px Arial`;
+  x.fillText('STUDIO CAMERA PRO  |  נתוני צילום',right,footerTop+25*scale);
+
+  const rowsRight=[
+    ['ISO – רגישות חיישן',String(captured.iso)],
+    ['WB – איזון לבן',captured.wb+'K'],
+    ['Focus – פוקוס',captured.focus+'%']
+  ];
+  const rowsLeft=[
+    ['EV – פיצוי חשיפה',(captured.ev>0?'+':'')+Number(captured.ev).toFixed(1)],
+    ['Zoom – הגדלה',Number(captured.zoom).toFixed(1)+'x'],
+    ['רשת צילום',captured.grid?'פעילה':'כבויה']
+  ];
+  const drawColumn=(rows,anchor)=>{
+    rows.forEach((row,i)=>{
+      const y=startY+i*lineGap;
+      x.textAlign='right';x.fillStyle='#cbd5e1';x.font=`${19*scale}px Arial`;
+      x.fillText(row[0],anchor,y);
+      x.textAlign='left';x.fillStyle='#ffffff';x.font=`bold ${20*scale}px Arial`;
+      x.fillText(row[1],anchor-210*scale,y);
+    });
+  };
+  drawColumn(rowsRight,right);
+  drawColumn(rowsLeft,left);
+
+  const bottomY=footerTop+h-22*scale;
+  x.textAlign='right';x.fillStyle='#94a3b8';x.font=`${15*scale}px Arial`;
+  x.fillText(`מצלמה: ${captured.facing==='user'?'קדמית':'אחורית'}  •  ${captured.date}`,right,bottomY);
+  x.textAlign='left';
+  x.fillText(`שחורים: ${captured.black}  |  לבנים: ${captured.white}`,pad,bottomY);
+
+  const analysisY=footerTop+h-54*scale;
+  x.textAlign='right';x.fillStyle='#fbbf24';x.font=`bold ${16*scale}px Arial`;
+  x.fillText('ניתוח חשיפה: '+captured.analysis,right,analysisY);
+  x.textAlign='left';x.fillStyle='#94a3b8';x.font=`${15*scale}px Arial`;
+  x.fillText('ערוץ היסטוגרמה: '+captured.channel,pad,analysisY);
+  x.restore();
+}
+
+function encodePhotoUnderMaxBytes(sourceCanvas, maxBytes){
+  let quality = 0.95;
+  let dataUrl = sourceCanvas.toDataURL('image/jpeg', quality);
+  const estimateBytes = url => Math.floor(((url.length - url.indexOf(',') - 1) * 3) / 4);
+
+  while(estimateBytes(dataUrl) > maxBytes && quality > 0.25){
+    quality = Number((quality - 0.05).toFixed(2));
+    dataUrl = sourceCanvas.toDataURL('image/jpeg', quality);
+  }
+
+  let scale = 0.9;
+  while(estimateBytes(dataUrl) > maxBytes && scale >= 0.35){
+    const scaled = document.createElement('canvas');
+    scaled.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+    scaled.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+    const sctx = scaled.getContext('2d');
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(sourceCanvas, 0, 0, scaled.width, scaled.height);
+    let q = 0.9;
+    dataUrl = scaled.toDataURL('image/jpeg', q);
+    while(estimateBytes(dataUrl) > maxBytes && q > 0.3){
+      q = Number((q - 0.08).toFixed(2));
+      dataUrl = scaled.toDataURL('image/jpeg', q);
+    }
+    scale = Number((scale - 0.1).toFixed(2));
+  }
+  return { dataUrl, bytes: estimateBytes(dataUrl) };
+}
+
+$('shutterBtn').addEventListener('click',()=>{
+  if(video.classList.contains('hidden')||video.readyState<2){status('אין תמונה חיה לצילום');return}
+
+  const captured={
+    iso:state.iso, wb:state.wb, focus:state.focus, ev:state.ev,
+    zoom:state.zoom, grid:state.grid, facing:state.facing,
+    black:$('blackValue').textContent,
+    white:$('whiteValue').textContent,
+    analysis:$('exposureAnalysis').textContent,
+    channel:$('histogramChannel').selectedOptions[0]?.textContent||'RGB',
+    date:new Date().toLocaleString('he-IL')
+  };
+
+  const c=document.createElement('canvas');
+  const zoom=Math.max(1,captured.zoom||1);
+  const sourceW=video.videoWidth, sourceH=video.videoHeight;
+  const cropW=sourceW/zoom, cropH=sourceH/zoom;
+  const cropX=(sourceW-cropW)/2, cropY=(sourceH-cropH)/2;
+  const footerHeight=Math.max(190,Math.round(sourceW*.19));
+  c.width=sourceW;c.height=sourceH+footerHeight;
+  const x=c.getContext('2d');
+  x.imageSmoothingEnabled=true;
+  x.imageSmoothingQuality='high';
+  x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);
+  x.save();
+  x.filter=video.style.filter||'none';
+  x.drawImage(video,cropX,cropY,cropW,cropH,0,0,sourceW,sourceH);
+  x.restore();
+  drawMetadataFooter(x,c.width,sourceH,footerHeight,captured);
+
+  const encoded = encodePhotoUnderMaxBytes(c, MAX_PHOTO_BYTES);
+  lastPhotoUrl = encoded.dataUrl;
+  $('lastPhoto').src=lastPhotoUrl;
+  $('lastPhoto').classList.remove('hidden');
+  $('photoPlaceholder').classList.add('hidden');
+  const mbSize = (encoded.bytes / (1024 * 1024)).toFixed(2);
+  status(`התמונה נשמרה (${mbSize} MB / עד 5 MB)`);
+});
+$('lastPhotoBtn').addEventListener('click',()=>{
+  if(!lastPhotoUrl){status('עדיין לא צולמה תמונה');return}
+  const a=document.createElement('a');a.href=lastPhotoUrl;a.download='studio-camera-'+Date.now()+'.jpg';a.click();
+});
+window.addEventListener('resize',()=>{
+  drawDial();
+  if(!histogram.classList.contains('hidden'))drawHistogramFrame();
+});
+update();startCamera();
+})();
+</script>
+</body>
+</html>
